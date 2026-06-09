@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Definite Integration Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --bg: #f5f7fa;
+            --card-bg: #ffffff;
+            --text: #333333;
+            --border: #dddddd;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        h1 {
+            text-align: center;
+            margin-top: 0;
+            color: #2c3e50;
+        }
+
+        .calculator-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .calculator-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        input {
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input:focus {
+            border-color: var(--primary);
+        }
+
+        /* Integration math layout */
+        .integral-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px dashed var(--border);
+            margin: 15px 0;
+        }
+
+        .integral-symbol-box {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: "Times New Roman", Times, serif;
+            font-size: 2.5rem;
+            height: 90px;
+            width: 50px;
+        }
+
+        .limit-input {
+            position: absolute;
+            width: 40px;
+            padding: 2px 5px;
+            font-size: 0.8rem;
+            text-align: center;
+        }
+
+        .limit-upper { top: 0; }
+        .limit-lower { bottom: 0; }
+
+        .function-input-box {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 1.2rem;
+        }
+
+        .function-input-box input {
+            width: 140px;
+            font-size: 1.1rem;
+        }
+
+        .result-box {
+            margin-top: 15px;
+            padding: 15px;
+            background: #eef5fc;
+            border-left: 5px solid var(--primary);
+            border-radius: 4px;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        .error-message {
+            color: #e74c3c;
+            font-size: 0.9rem;
+            margin-top: 5px;
+            display: none;
+        }
+
+        .canvas-container {
+            position: relative;
+            min-height: 300px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Definite Integration Calculator</h1>
+    <p style="text-align:center; color:#666; margin-bottom: 20px;">Supports standard math like x^2, sin(x), exp(x), sqrt(x), etc.</p>
+    
+    <div class="calculator-layout">
+        <div class="controls">
+            
+            <div class="integral-container">
+                <div class="integral-symbol-box">
+                    <input type="text" id="upperLimit" class="limit-input limit-upper" value="2" placeholder="b">
+                    <span>∫</span>
+                    <input type="text" id="lowerLimit" class="limit-input limit-lower" value="0" placeholder="a">
+                </div>
+                <div class="function-input-box">
+                    <input type="text" id="functionInput" value="x^2" placeholder="f(x)">
+                    <span>dx</span>
+                </div>
+            </div>
+
+            <div id="errorBox" class="error-message"></div>
+
+            <div class="result-box">
+                Result: <span id="resultValue">0.00</span>
+            </div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="graphChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+    let chart;
+    const ctx = document.getElementById('graphChart').getContext('2d');
+
+    // Initialize Chart.js
+    function initChart() {
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [
+                    {
+                        label: 'f(x)',
+                        data: [],
+                        borderColor: '#4a90e2',
+                        borderWidth: 2.5,
+                        pointRadius: 0,
+                        fill: false
+                    },
+                    {
+                        label: 'Integrated Area',
+                        data: [],
+                        backgroundColor: 'rgba(74, 144, 226, 0.3)',
+                        borderWidth: 0,
+                        pointRadius: 0,
+                        fill: 'origin'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'bottom',
+                        title: { display: true, text: 'x' }
+                    },
+                    y: {
+                        title: { display: true, text: 'y' }
+                    }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+    }
+
+    // Simpson's Rule Numerical Integration
+    function integrate(f, a, b, n = 1000) {
+        if (n % 2 !== 0) n++; // Simpson's rule requires an even number of intervals
+        const h = (b - a) / n;
+        let sum = f(a) + f(b);
+
+        for (let i = 1; i < n; i++) {
+            const x = a + i * h;
+            sum += i % 2 === 0 ? 2 * f(x) : 4 * f(x);
+        }
+        return (h / 3) * sum;
+    }
+
+    // Core logic to parse expressions, calculate, and plot
+    function calculateAndPlot() {
+        const exprString = document.getElementById('functionInput').value;
+        const lowerStr = document.getElementById('lowerLimit').value;
+        const upperStr = document.getElementById('upperLimit').value;
+        const errorBox = document.getElementById('errorBox');
+        const resultValue = document.getElementById('resultValue');
+
+        errorBox.style.display = 'none';
+
+        try {
+            // Compile mathematical expression safely using Math.js
+            const expr = math.compile(exprString);
+            
+            // Evaluate limits (allows entry of math terms like "pi" or "sqrt(2)")
+            const a = math.evaluate(lowerStr);
+            const b = math.evaluate(upperStr);
+
+            if (typeof a !== 'number' || typeof b !== 'number' || isNaN(a) || isNaN(b)) {
+                throw new Error("Limits must evaluate to numbers.");
+            }
+
+            const f = (xVal) => {
+                const res = expr.evaluate({ x: xVal });
+                if (typeof res === 'object' && res.isComplex) return NaN; // Fallback for imaginary numbers
+                return res;
+            };
+
+            // 1. Calculate Integral value
+            const areaResult = integrate(f, a, b);
+            
+            if (isNaN(areaResult) || !isFinite(areaResult)) {
+                resultValue.textContent = "Undefined/Infinity";
+            } else {
+                // Round nicely for view
+                resultValue.textContent = Number(areaResult.toFixed(5)).toString();
+            }
+
+            // 2. Dynamic Windowing for the Graph
+            const padding = Math.max(1, Math.abs(b - a) * 0.5);
+            const viewMin = Math.min(a, b) - padding;
+            const viewMax = Math.max(a, b) + padding;
+            const steps = 200;
+            const stepSize = (viewMax - viewMin) / steps;
+
+            const lineData = [];
+            const areaData = [];
+
+            // Generate overall function curve line data
+            for (let i = 0; i <= steps; i++) {
+                const currentX = viewMin + i * stepSize;
+                const currentY = f(currentX);
+                if (!isNaN(currentY) && isFinite(currentY)) {
+                    lineData.push({ x: currentX, y: currentY });
+                }
+            }
+
+            // Generate bounded shading data strictly between [a, b]
+            const minBound = Math.min(a, b);
+            const maxBound = Math.max(a, b);
+            const areaSteps = 100;
+            const areaStepSize = (maxBound - minBound) / areaSteps;
+
+            for (let i = 0; i <= areaSteps; i++) {
+                const currentX = minBound + i * areaStepSize;
+                const currentY = f(currentX);
+                if (!isNaN(currentY) && isFinite(currentY)) {
+                    areaData.push({ x: currentX, y: currentY });
+                }
+            }
+
+            // Update Chart Data
+            chart.data.datasets[0].data = lineData;
+            chart.data.datasets[1].data = areaData;
+            chart.update();
+
+        } catch (err) {
+            errorBox.textContent = "Error: " + err.message;
+            errorBox.style.display = 'block';
+            resultValue.textContent = "Error";
+        }
+    }
+
+    // Initialize & Attach Event Listeners for real-time reactivity
+    initChart();
+    
+    ['functionInput', 'lowerLimit', 'upperLimit'].forEach(id => {
+        document.getElementById(id).addEventListener('input', calculateAndPlot);
+    });
+
+    // Run first calculation on load
+    calculateAndPlot();
+</script>
+
+</body>
+</html>
